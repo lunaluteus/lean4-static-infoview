@@ -78,6 +78,13 @@ def formatGoal (mvarId : MVarId) : MetaM String := do
 
     return result
 
+private structure StartEvent where
+  pos : Nat
+  endPos : Nat
+  isGoal : Bool
+  data : String
+deriving Inhabited
+
 /-- Collect tactic state and term type information from info trees and generate HTML -/
 def collectInfoFromTrees (trees : PersistentArray InfoTree) (source : String) (options : ExportOptions) :
     IO String := do
@@ -138,33 +145,40 @@ def collectInfoFromTrees (trees : PersistentArray InfoTree) (source : String) (o
   let positions ← positionsRef.get
   let termRanges ← termRangesRef.get
 
-  -- Deduplicate term ranges - keep only unique (start, end) pairs
+  -- Deduplicate term ranges - keep only unique (start, end) pairs within source bounds
   let mut seenRanges : Std.HashSet (Nat × Nat) := ∅
   let mut uniqueTerms := #[]
   for (termStart, termEnd, termType) in termRanges do
     let key := (termStart, termEnd)
-    -- Skip invalid or zero-length ranges
-    if termStart < termEnd && !seenRanges.contains key then
+    -- Skip invalid, out-of-bounds, or zero-length ranges
+    if termStart < termEnd && termEnd ≤ source.rawEndPos.byteIdx && !seenRanges.contains key then
       seenRanges := seenRanges.insert key
       uniqueTerms := uniqueTerms.push (termStart, termEnd, termType)
 
   -- Build start and end events
-  -- Start events: (position, type data) - for opening spans
+  -- Start events track endPos so same-start spans open outer-to-inner
   -- End events: just positions where spans close (all </span> tags are identical)
-  let mut startEvents : Array (Nat × String) := #[]
+  let mut startEvents : Array StartEvent := #[]
   let mut endEvents : Array Nat := #[]
 
   -- Add goal marker events as start events
   for (offset, goalText) in positions do
-    startEvents := startEvents.push (offset, s!"<goal>{escapeHtml goalText}")
+    startEvents := startEvents.push { pos := offset, endPos := offset, isGoal := true, data := escapeHtml goalText }
 
   -- Add term start/end events
   for (termStart, termEnd, termType) in uniqueTerms do
-    startEvents := startEvents.push (termStart, s!"<term>{escapeHtml termType}")
+    startEvents := startEvents.push { pos := termStart, endPos := termEnd, isGoal := false, data := escapeHtml termType }
     endEvents := endEvents.push termEnd
 
-  -- Sort start events by position
-  let sortedStarts := startEvents.qsort (fun a b => a.1 < b.1)
+  -- Sort start events by position; at the same position, emit point goal markers
+  -- before term spans and open wider term spans before narrower ones
+  let sortedStarts := startEvents.qsort (fun a b =>
+    if a.pos != b.pos then
+      a.pos < b.pos
+    else if a.isGoal != b.isGoal then
+      a.isGoal
+    else
+      a.endPos > b.endPos)
 
   -- Sort end events by position (order doesn't matter for same position - all </span> are identical)
   let sortedEnds := endEvents.qsort (fun a b => a < b)
@@ -188,16 +202,14 @@ def collectInfoFromTrees (trees : PersistentArray InfoTree) (source : String) (o
 
     -- Process all START events at this position (open spans or insert markers)
     while startIndex < sortedStarts.size do
-      let (startPos, eventData) := sortedStarts[startIndex]!
-      if startPos != currentPos then
+      let ev := sortedStarts[startIndex]!
+      if ev.pos != currentPos then
         break
 
-      if eventData.startsWith "<goal>" then
-        let goalText := eventData.drop 6
-        codeHtml := codeHtml ++ s!"<span class=\"goal-marker\" data-goal='{goalText}'></span>"
-      else if eventData.startsWith "<term>" then
-        let termType := eventData.drop 6
-        codeHtml := codeHtml ++ s!"<span class=\"term-marker\" data-type='{termType}'>"
+      if ev.isGoal then
+        codeHtml := codeHtml ++ s!"<span class=\"goal-marker\" data-goal='{ev.data}'></span>"
+      else
+        codeHtml := codeHtml ++ s!"<span class=\"term-marker\" data-type='{ev.data}'>"
 
       startIndex := startIndex + 1
 
@@ -205,6 +217,11 @@ def collectInfoFromTrees (trees : PersistentArray InfoTree) (source : String) (o
     let char := String.Pos.Raw.get source ⟨currentPos⟩
     codeHtml := codeHtml ++ escapeHtml (String.ofList [char])
     currentPos := String.Pos.Raw.next source ⟨currentPos⟩ |>.byteIdx
+
+  -- Close any term spans whose end falls at EOF (e.g., files without a trailing newline)
+  while endIndex < sortedEnds.size do
+    codeHtml := codeHtml ++ "</span>"
+    endIndex := endIndex + 1
 
   -- Wrap in <pre><code> structure with meta-info span before it
   html := s!"<span class=\"meta-info\" data-export-goals='{options.exportGoals}' data-export-terms='{options.exportTerms}' style='display:none;'></span>"
