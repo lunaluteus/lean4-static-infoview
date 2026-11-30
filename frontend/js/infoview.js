@@ -39,6 +39,7 @@ let infoviewState = {
     width: 400,
     isResizing: false
 };
+let infoviewInitialized = false;
 
 // Syntax highlighting with fallback
 function tryHighlight(code) {
@@ -402,20 +403,29 @@ function initInfoview() {
     const code = document.querySelector('code.infoview-lean');
     if (code) highlightTextNodes(code);
     
-    // 2. Create InfoView DOM elements
-    createInfoViewDOM();
+    // 2. Create InfoView DOM elements and global listeners once
+    if (!infoviewInitialized) {
+        createInfoViewDOM();
+        setupKeyboardNavigation();
+        setupResizeHandler();
+        setupToggleButton();
+        infoviewInitialized = true;
+    }
     
-    // 3. Setup all event handlers
+    // 3. Setup marker event handlers for newly loaded code
     setupMarkerHandlers();
-    setupKeyboardNavigation();
-    setupResizeHandler();
-    setupToggleButton();
     
-    // 4. Initialize: select first goal marker
+    // 4. Initialize: select first goal marker or reset panel
     const firstMarker = document.querySelector('.goal-marker');
     if (firstMarker) {
         firstMarker.classList.add('active');
         updateInfoPanel(firstMarker.getAttribute('data-goal'), 'goal');
+    } else {
+        const infoContent = document.getElementById('infoview-content');
+        if (infoContent) {
+            infoContent.className = 'info-empty';
+            infoContent.textContent = 'Click on the code to see information';
+        }
     }
 }
 
