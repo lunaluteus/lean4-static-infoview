@@ -83,6 +83,7 @@ export function setupFilePickerListeners() {
     fileInput.addEventListener('change', (e) => {
         if (e.target.files.length > 0) {
             loadFromFile(e.target.files[0]);
+            e.target.value = '';
         }
     });
     
