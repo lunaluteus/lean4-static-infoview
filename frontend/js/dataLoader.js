@@ -32,6 +32,7 @@ export function processHtmlData(html, filename = 'output.html') {
     
     // Initialize InfoView
     window.initInfoview();
+    document.getElementById('code-panel').scrollTo(0, 0);
 }
 
 /**
