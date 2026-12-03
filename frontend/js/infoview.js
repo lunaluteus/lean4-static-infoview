@@ -275,8 +275,20 @@ function setupMarkerHandlers() {
     });
 }
 
+function ignoreKeyboardShortcut(event) {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) {
+        return true;
+    }
+
+    const target = event.target;
+    return target instanceof HTMLElement &&
+        (target.isContentEditable || target.closest('input, textarea, select') !== null);
+}
+
 function setupKeyboardNavigation() {
     document.addEventListener('keydown', (e) => {
+        if (ignoreKeyboardShortcut(e) || e.shiftKey) return;
+
         const currentMarker = document.querySelector('.goal-marker.active');
         if (!currentMarker) return;
         
@@ -390,7 +402,7 @@ function setupToggleButton() {
     const toggleInfoView = () => infoviewState.isVisible ? hideInfoView() : showInfoView();
     document.getElementById('infoview-toggle').addEventListener('click', toggleInfoView);
     document.addEventListener('keydown', (e) => {
-        if ((e.key === 'i' || e.key === 'I') && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+        if ((e.key === 'i' || e.key === 'I') && !ignoreKeyboardShortcut(e)) {
             e.preventDefault();
             toggleInfoView();
         }
