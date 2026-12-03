@@ -256,7 +256,7 @@ def processFile (fileName : String) (outputFile : Option String := none) (option
   IO.FS.writeFile outputPath html
   IO.println s!"Generated {outputPath}"
 
-def main (args : List String) : IO Unit := do
+def main (args : List String) : IO UInt32 := do
   let mut options : ExportOptions := {}
   let mut outputFile : Option String := none
   let mut fileName : Option String := none
@@ -269,8 +269,8 @@ def main (args : List String) : IO Unit := do
       if i < args.length then
         outputFile := some args[i]!
       else
-        IO.println "Error: -o requires an output filename"
-        return
+        IO.eprintln "Error: -o requires an output filename"
+        return 1
     else if arg == "-g" then
       -- Only export goals
       options := { options with exportGoals := true }
@@ -278,8 +278,8 @@ def main (args : List String) : IO Unit := do
       -- Only export terms
       options := { options with exportTerms := true }
     else if arg.startsWith "-" then
-      IO.println s!"Error: Unknown option {arg}"
-      return
+      IO.eprintln s!"Error: Unknown option {arg}"
+      return 1
     else
       fileName := some arg
     i := i + 1
@@ -287,12 +287,14 @@ def main (args : List String) : IO Unit := do
   match fileName with
   | some file =>
     processFile file outputFile options
+    return 0
   | none =>
-    IO.println "Usage: staticInfoView [options] <lean-file>"
-    IO.println "Options:"
-    IO.println "  -g           Export goal/tactic information"
-    IO.println "  -t           Export term type information"
-    IO.println "  -o <file>    Specify output file (default: <input>.html)"
-    IO.println ""
-    IO.println "Examples: "
-    IO.println "  staticInfoView path/to/FileToBeAnalyzed.lean -o output.html -g -t"
+    IO.eprintln "Usage: staticInfoView [options] <lean-file>"
+    IO.eprintln "Options:"
+    IO.eprintln "  -g           Export goal/tactic information"
+    IO.eprintln "  -t           Export term type information"
+    IO.eprintln "  -o <file>    Specify output file (default: <input>.html)"
+    IO.eprintln ""
+    IO.eprintln "Examples: "
+    IO.eprintln "  staticInfoView path/to/FileToBeAnalyzed.lean -o output.html -g -t"
+    return 1
