@@ -11,6 +11,8 @@
 
 import { state, resetState } from './state.js';
 
+let latestLoadId = 0;
+
 /**
  * Process HTML data from a loaded file
  * @param {string} html - The HTML content to process
@@ -36,14 +38,19 @@ export function processHtmlData(html, filename = 'output.html') {
  * Load the default output.html file from the frontend directory
  */
 export async function loadDefaultFile() {
+    const loadId = ++latestLoadId;
     try {
         const response = await fetch('output.html');
         if (!response.ok) {
             throw new Error('File not found');
         }
         const html = await response.text();
+        if (loadId !== latestLoadId) return;
+
         processHtmlData(html, 'output.html');
     } catch (error) {
+        if (loadId !== latestLoadId) return;
+
         console.error('Error loading output.html:', error);
         alert('Error: Could not load output.html. Generate it first with: lake exe staticInfoView <file.lean>');
     }
@@ -54,9 +61,12 @@ export async function loadDefaultFile() {
  * @param {File} file - The file to load
  */
 export function loadFromFile(file) {
+    const loadId = ++latestLoadId;
     const reader = new FileReader();
     
     reader.onload = (e) => {
+        if (loadId !== latestLoadId) return;
+
         try {
             const html = e.target.result;
             processHtmlData(html, file.name);
@@ -67,6 +77,8 @@ export function loadFromFile(file) {
     };
     
     reader.onerror = () => {
+        if (loadId !== latestLoadId) return;
+
         alert('Error reading file');
     };
     
